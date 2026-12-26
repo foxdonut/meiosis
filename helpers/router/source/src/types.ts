@@ -7,6 +7,19 @@ import { Stream } from 'meiosis-setup/simple-stream';
  */
 
 /**
+ * Route value. This is what is returned when obtaining a route from the router.
+ *
+ * @template T to restrict values to specific strings, or to subroutes.
+ */
+export type RouteValue = string | [string, RouteValue];
+
+export type RouteConfigEntry<T extends RouteValue = RouteValue> = T extends string
+  ? string
+  : T extends [infer V extends string, infer S extends RouteValue]
+  ? [V, RouteConfig<S>]
+  : never;
+
+/**
  * Route configuration. This is a plain object that associates route path templates to values.
  * Route path templates may contain parameters by using `:` as a prefix. For example:
  *
@@ -39,7 +52,7 @@ import { Stream } from 'meiosis-setup/simple-stream';
  * router.toUrl('invalid') // error
  * ```
  */
-export type RouteConfig<T extends string = string> = Record<string, T>;
+export type RouteConfig<T extends RouteValue = RouteValue> = Record<string, RouteConfigEntry<T>>;
 
 /**
  * Route path and query string parameters.
@@ -52,15 +65,11 @@ export type Params = Record<string, any>;
  * @template T See {@link RouteConfig} for details.
  *
  */
-export type Route<T extends string = string> = {
-  /** The route value. */
+export type Route<T extends RouteValue = RouteValue> = {
   value: T;
-
-  /** The path and query parameters. */
   params: Params;
-
-  /** Indicates whether to replace the entry in the browser's history. See {@link ToRoute} for more
-   * details. */
+  top: string;
+  subroute?: Route<T>;
   replace?: boolean;
 };
 
@@ -76,7 +85,7 @@ export type Route<T extends string = string> = {
  *
  * @returns the URL.
  */
-export type ToUrl<T extends string = string> = (value: T, params?: Params) => string;
+export type ToUrl<T extends RouteValue = RouteValue> = (value: T, params?: Params) => string;
 
 /**
  * Function to navigate to a URL from a value and params.
@@ -90,7 +99,7 @@ export type ToUrl<T extends string = string> = (value: T, params?: Params) => st
  *
  * @returns the URL.
  */
-export type Navigate<T extends string = string> =
+export type Navigate<T extends RouteValue = RouteValue> =
   (value: T, params?: Params, popstate?: boolean) => void;
 
 /**
@@ -104,7 +113,7 @@ export type Navigate<T extends string = string> =
  * appending. This is useful, for example, when redirecting from a route that the user was not
  * allowed to access.
  */
-export type ToRoute<T extends string = string> =
+export type ToRoute<T extends RouteValue = RouteValue> =
   (value: T, params?: Params, replace?: boolean) => Route<T>;
 
 /** Used internally. */
@@ -123,7 +132,8 @@ export type SetHref = (href: string) => void;
  *
  * @param route the current route.
  */
-export type OnRouteChange<T extends string = string> = (route: Route<T>) => void;
+export type OnRouteChange<T extends RouteValue = RouteValue> =
+  (route: Route<T>) => Route<T> | undefined | void;
 
 /**
  * Function to start the router.
@@ -131,7 +141,7 @@ export type OnRouteChange<T extends string = string> = (route: Route<T>) => void
  * @param onRouteChange callback function for when the route changes. This should be used to update
  * the route in the application state. See {@link OnRouteChange}.
  */
-export type Start<T extends string = string> = (onRouteChange: OnRouteChange<T>) => void;
+export type Start<T extends RouteValue = RouteValue> = (onRouteChange?: OnRouteChange<T>) => void;
 
 /** Do not use this, it is for internal testing purposes only. */
 export type WindowLike = {
@@ -173,14 +183,14 @@ export type DoSyncLocationBarParams = {
  *
  * @param route the current route.
  */
-export type SyncLocationBar<T extends string = string> = (route: Route<T>) => void;
+export type SyncLocationBar<T extends RouteValue = RouteValue> = (route: Route<T>) => void;
 
 /**
  * Configuration to create a router.
  *
  * @template T See {@link RouteConfig} for details.
  */
-export type RouterConfig<T extends string = string> = {
+export type RouterConfig<T extends RouteValue = RouteValue> = {
   /** The route configuration. See the documentation for {@link RouteConfig} for details. */
   routeConfig: RouteConfig<T>;
 
@@ -200,8 +210,44 @@ export type RouterConfig<T extends string = string> = {
  *
  * @template T See {@link RouteConfig} for details.
  */
-export type WithRoute<T extends string> = {
+export type WithRoute<T extends RouteValue = RouteValue> = {
   route: Route<T>;
+};
+
+export type ListenerValue<T extends RouteValue = RouteValue> = T | string | string[];
+
+/**
+ * Listener for route navigation.
+ */
+export type OnListener<T extends RouteValue = RouteValue> = {
+  /** Called when a route is entered. */
+  enter?: OnRouteChange<T>;
+
+  /** Called when there was a change within the route. */
+  change?: OnRouteChange<T>;
+
+  /** Called when a route is exited. */
+  exit?: OnRouteChange<T>;
+};
+
+/**
+ * Function to listen to route navigation.
+ */
+export type OnRouteListener<T extends RouteValue = RouteValue> =
+  (value: ListenerValue<T>, callbacks: OnListener<T>) => void;
+
+/**
+ * Function to unlisten to route navigation.
+ */
+export type OnRouteUnlistener<T extends RouteValue = RouteValue> =
+  (value: ListenerValue<T>) => void;
+
+/**
+ * Listener for route navigation.
+ */
+export type RouteListener<T extends RouteValue = RouteValue> = {
+  value: ListenerValue<T>;
+  callbacks: OnListener<T>;
 };
 
 /**
@@ -209,7 +255,7 @@ export type WithRoute<T extends string> = {
  *
  * @template T See {@link RouteConfig} for details.
  */
-export type Router<T extends string = string> = {
+export type Router<T extends RouteValue = RouteValue> = {
   /** The initial route as parsed from the location bar. */
   initialRoute: Route<T>;
 
@@ -219,14 +265,20 @@ export type Router<T extends string = string> = {
   /** Function to generate a URL. */
   toUrl: ToUrl<T>;
 
-  /** Function to navigate to a URL. */
-  navigate: Navigate<T>;
-
   /** Function to generate a Route. */
   toRoute: ToRoute<T>;
 
+  /** Function to navigate to a URL. */
+  navigate: Navigate<T>;
+
   /** Function to start the router. */
   start: Start<T>;
+
+  /** Function to listen to route navigation. */
+  listen: OnRouteListener<T>;
+
+  /** Function to unlisten to route navigation. */
+  unlisten: OnRouteUnlistener<T>;
 
   /** Function that synchronizes the location bar with the application state route. */
   syncLocationBar: SyncLocationBar<T>;
