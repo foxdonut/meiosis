@@ -9,7 +9,7 @@
     "start": "tsc -p tsconfig-build.json && rollup -c && cp ../README.md dist/ && cat package.json|grep -v private>dist/package.json",
     "watch": "rollup -c -w",
     "test": "jest --config jestconfig.json",
-    "docs": "typedoc"
+    "docs": "typedoc --tsconfig tsconfig-build.json"
   },
   "repository": {
     "type": "git",
@@ -47,7 +47,7 @@
     "ramda": "^0.32.0",
     "react": "^19.2.0",
     "rollup": "^4.53.2",
-    "typedoc": "^0.28.14",
-    "typescript": "^5.9.3"
+    "typedoc": "^0.28.20",
+    "typescript": "^6.0.3"
   }
 }
